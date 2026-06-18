@@ -101,11 +101,16 @@ wdata_mux<=s0_dat_i;
 
 -- MASTER->SLAVE DEMUX
 
-select_slave<="0001" when adr_mux(17 downto 16)="00" else
-	"0010" when adr_mux(17 downto 16)="01" else
-	"0100" when adr_mux(17 downto 16)="10" else
-	"1000" when adr_mux(17 downto 16)="11" else
-	(others=>'-');
+slave_decoder: process(adr_mux)
+begin
+	case adr_mux(17 downto 16) is
+		when "00" => select_slave <= "0001";
+		when "01" => select_slave <= "0010";
+		when "10" => select_slave <= "0100";
+		when "11" => select_slave <= "1000";
+		when others => select_slave <= "0000";
+	end case;
+end process;
 
 m0_cyc_o<=cyc_mux and select_slave(0);
 m0_stb_o<=stb_mux and select_slave(0);
@@ -137,17 +142,29 @@ m3_dat_o<=wdata_mux;
 
 -- SLAVE->MASTER MUX
 
-ack_mux<=(m0_ack_i and select_slave(0)) or
-	(m1_ack_i and select_slave(1)) or
-	(m2_ack_i and select_slave(2)) or
-	(m3_ack_i and select_slave(3));
+slave_response_mux: process(select_slave, m0_ack_i, m0_dat_i,
+		m1_ack_i, m1_dat_i, m2_ack_i, m2_dat_i, m3_ack_i, m3_dat_i)
+begin
+	ack_mux <= '0';
+	rdata_mux <= (others => '0');
 
-rdata_mux_gen: for i in rdata_mux'range generate
-	rdata_mux(i)<=(m0_dat_i(i) and select_slave(0)) or
-		(m1_dat_i(i) and select_slave(1)) or
-		(m2_dat_i(i) and select_slave(2)) or
-		(m3_dat_i(i) and select_slave(3));
-end generate;
+	case select_slave is
+		when "0001" =>
+			ack_mux <= m0_ack_i;
+			rdata_mux <= m0_dat_i;
+		when "0010" =>
+			ack_mux <= m1_ack_i;
+			rdata_mux <= m1_dat_i;
+		when "0100" =>
+			ack_mux <= m2_ack_i;
+			rdata_mux <= m2_dat_i;
+		when "1000" =>
+			ack_mux <= m3_ack_i;
+			rdata_mux <= m3_dat_i;
+		when others =>
+			null;
+	end case;
+end process;
 
 -- SLAVE->MASTER DEMUX
 
